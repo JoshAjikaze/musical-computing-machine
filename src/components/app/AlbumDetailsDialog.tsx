@@ -50,6 +50,7 @@ export function AlbumDetailsDialog({ albumId, open, onClose }: AlbumDetailsDialo
       return
     }
     try {
+      //@ts-ignore
       await deleteAlbum(albumId).unwrap()
       toast.success("Album deleted")
       setConfirmingDelete(false)

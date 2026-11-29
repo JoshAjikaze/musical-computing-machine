@@ -721,7 +721,7 @@ export const vibeApi = createApi({
       invalidatesTags: ['Album'],
     }),
     deleteAlbum: b.mutation<{ id: string; title: string; status: string }, FormData>({
-      query: (body) => ({ url: '/albums/${id}/delete', method: 'POST', body }),
+      query: (body) => ({ url: '/albums/${albumId}/delete', method: 'POST', body }),
       invalidatesTags: ['Album'],
     }),
     /** POST /albums/{album_id}/tracks  multipart: { title, genre, price, audio_file } */

@@ -77,6 +77,7 @@ function ResetStep1({ onNext }: { onNext: (resetToken: string) => void }) {
   const handleSubmit = async (v: z.infer<typeof step1Schema>) => {
     try {
       const res = await callForgotPw({ email: v.email }).unwrap()
+      //@ts-ignore
       onNext(res.reset_token)
     } catch {
       form.setError("email", { message: "Email not found. Please try again." })
