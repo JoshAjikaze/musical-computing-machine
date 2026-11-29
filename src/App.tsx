@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-route
 import { store, persistor } from "./store"
 import { ErrorBoundary, SectionErrorBoundary } from "./components/ui/error-boundary"
 import { Navbar } from "./components/layout/Navbar"
+import { HomeNavbar } from "./components/layout/HomeNavbar"
 import { AppLayout } from "./components/app/AppLayout"
 import { LandingPage } from "./pages/LandingPage"
 import { LoginPage } from "./pages/auth/LoginPage"
@@ -41,6 +42,7 @@ import { ReportsAnalyticsPage } from "./pages/admin/ReportsAnalyticsPage"
 import { ContentModerationPage } from "./pages/admin/ContentModerationPage"
 import { Toaster } from "./components/ui/sonner"
 import { AudioEngine } from "./components/app/AudioEngine"
+import { GuestPlayerDock } from "./components/app/GuestPlayerDock"
 import { PWAUpdatePrompt } from "./components/app/PWAUpdatePrompt"
 import { AuthGuard } from "./components/app/AuthGuard"
 import { ConsentBanner } from "./components/app/ConsentBanner"
@@ -58,7 +60,13 @@ function Layout() {
   const isAuthRoute = AUTH_ROUTES.some((r) => location.pathname.startsWith(r))
   const isAppRoute  = APP_ROUTES.some((r)  => location.pathname.startsWith(r))
   if (isAppRoute || isAuthRoute) return null
-  return <Navbar />
+  // Signed-out browse pages share the new sticky header; the other public
+  // pages (legal, track/artist share links) keep the legacy fixed Navbar.
+  const isBrowseRoute =
+    location.pathname === "/" ||
+    location.pathname.startsWith("/search") ||
+    location.pathname.startsWith("/collection")
+  return isBrowseRoute ? <HomeNavbar /> : <Navbar />
 }
 
 /** Wrap each page in a SectionErrorBoundary so one broken route never kills the whole shell */
@@ -110,6 +118,10 @@ function App() {
                 as-is from the protected /app and /listen trees too — its
                 Follow/Play actions self-gate via requireAuth() when there's
                 no session, rather than this route gating the whole page. */}
+            {/* Signed-out browse: same pages the /listen shell uses, reachable
+                without a session from the homepage's search and "See all". */}
+            <Route path="/search"                element={<Page><SearchResultsPage /><Footer /></Page>} />
+            <Route path="/collection/:section"   element={<Page><CollectionPage /><Footer /></Page>} />
             <Route path="/artist/:username" element={<Page><ArtistProfilePage /><Footer /></Page>} />
             <Route path="/track/:trackId"   element={<Page><TrackPage /><Footer /></Page>} />
 
@@ -175,6 +187,7 @@ function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            <GuestPlayerDock />
           </BrowserRouter>
         </PersistGate>
       </Provider>

@@ -467,7 +467,12 @@ const rawBase = fetchBaseQuery({
 const baseQueryWithAuth: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
   async (args, api, extra) => {
     const result = await rawBase(args, api, extra)
-    if (result.error?.status === 401) api.dispatch(sessionExpired())
+    // Only treat a 401 as an expired *session* if there was a session. Signed-out
+    // visitors now browse and play publicly; a 401 for them (or a duplicate
+    // 401 after the token was already cleared) must not toast "session expired".
+    if (result.error?.status === 401 && (api.getState() as RootState).auth.token) {
+      api.dispatch(sessionExpired())
+    }
     return result
   }
 
@@ -715,6 +720,10 @@ export const vibeApi = createApi({
       query: (body) => ({ url: '/albums/create-empty', method: 'POST', body }),
       invalidatesTags: ['Album'],
     }),
+    deleteAlbum: b.mutation<{ id: string; title: string; status: string }, FormData>({
+      query: (body) => ({ url: '/albums/${id}/delete', method: 'POST', body }),
+      invalidatesTags: ['Album'],
+    }),
     /** POST /albums/{album_id}/tracks  multipart: { title, genre, price, audio_file } */
     addTrackToAlbum: b.mutation<TrackOut, { albumId: string; body: FormData }>({
       query: ({ albumId, body }) => ({ url: `/albums/${albumId}/tracks`, method: 'POST', body }),
@@ -879,6 +888,7 @@ export const {
   useGetAlbumDraftsQuery,
   useGetAlbumDraftsTracksQuery,
   useCreateAlbumMutation,
+  useDeleteAlbumMutation,
   useAddTrackToAlbumMutation,
   useGetAlbumByIdQuery,
   usePublishAlbumMutation,

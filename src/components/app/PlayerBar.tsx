@@ -1,9 +1,11 @@
 import { useRef, useState, useEffect, useCallback } from "react"
-import { SkipBack, Play, Pause, SkipForward, Heart, Volume2, VolumeX, ChevronUp } from "lucide-react"
+import { Link, useNavigate } from "react-router-dom"
+import { SkipBack, Play, Pause, SkipForward, Heart, Volume2, VolumeX, ChevronUp, Shuffle, Repeat, Repeat1 } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { useAppDispatch, useAppSelector } from "@/hooks/redux"
 import {
   togglePlay, nextTrack, prevTrack,
-  setVolume, toggleMute, setProgress, toggleNowPlayingPanel,
+  setVolume, toggleMute, setProgress, toggleNowPlayingPanel, cycleRepeat, toggleShuffle,
 } from "@/store/slices/playerSlice"
 import { useLikeTrackMutation, useGetLikedTracksQuery } from "@/store/api/vibeApi"
 import { seekAudio } from "@/components/app/AudioEngine"
@@ -15,10 +17,18 @@ function formatTime(s: number) {
   return `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, "0")}`
 }
 
-export function PlayerBar() {
+/**
+ * `guest` renders the signed-out variant used on the public homepage: a
+ * "Preview" badge, shuffle/repeat, no like / now-playing expand, and a
+ * sign-up prompt. Transport, seek and volume are identical — it is the same
+ * component, driven by the same player slice and AudioEngine.
+ */
+export function PlayerBar({ guest = false }: { guest?: boolean } = {}) {
   const dispatch = useAppDispatch()
-  const { currentTrack, isPlaying, volume, isMuted, progress, duration } =
+  const navigate = useNavigate()
+  const { currentTrack, isPlaying, volume, isMuted, progress, duration, repeatMode, isShuffle } =
     useAppSelector((s) => s.player)
+  const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated)
 
   const [isSeeking, setIsSeeking] = useState(false)
   const [seekValue, setSeekValue] = useState(0)
@@ -31,7 +41,9 @@ export function PlayerBar() {
 
   // Like state — from API
   const [likeTrack]              = useLikeTrackMutation()
-  const { data: likedTracksRaw } = useGetLikedTracksQuery()
+  // /listener/liked-tracks needs a session — skip it for signed-out visitors
+  // (a 401 there used to trigger the "session expired" flow).
+  const { data: likedTracksRaw } = useGetLikedTracksQuery(undefined, { skip: !isAuthenticated })
   const likedIds = new Set(
     Array.isArray(likedTracksRaw)
       ? (likedTracksRaw as { id?: string; track_id?: string }[]).map((t) => t.id ?? t.track_id ?? "")
@@ -41,6 +53,11 @@ export function PlayerBar() {
 
   async function handleLike() {
     if (!currentTrack) return
+    if (!isAuthenticated) {
+      toast.info("Sign in to like tracks")
+      navigate("/login")
+      return
+    }
     try {
       await likeTrack(currentTrack.id).unwrap()
       toast.success(isLiked ? "Removed from favourites" : "Added to favourites")
@@ -112,7 +129,10 @@ export function PlayerBar() {
 
   // Opens the docked sidebar (NowPlayingSidebar) instead of switching
   // routes — works the same from any page within a shell.
-  const goToNowPlaying = () => currentTrack && dispatch(toggleNowPlayingPanel())
+  // (No-op for guests — the panel only exists inside the signed-in shells.)
+  const goToNowPlaying = () => { if (!guest && currentTrack) dispatch(toggleNowPlayingPanel()) }
+
+  const RepeatIcon = repeatMode === "one" ? Repeat1 : Repeat
 
   return (
     <div
@@ -152,12 +172,23 @@ export function PlayerBar() {
           <button onClick={() => dispatch(nextTrack())} className="p-1.5 text-vibe-text-secondary active:text-white">
             <SkipForward className="h-5 w-5" />
           </button>
-          <button onClick={handleLike} className={cn("p-1.5 transition-colors", isLiked ? "text-vibe-red" : "text-vibe-text-secondary")}>
-            <Heart className={cn("h-4 w-4", isLiked && "fill-current")} />
-          </button>
-          <button onClick={goToNowPlaying} className="p-1.5 text-vibe-text-muted active:text-white">
-            <ChevronUp className="h-4 w-4" />
-          </button>
+          {guest ? (
+            <Link
+              to="/join"
+              className="ml-1 shrink-0 rounded-full bg-vibe-red px-3 py-1.5 text-xs font-semibold text-white active:scale-95 transition-transform"
+            >
+              Sign up
+            </Link>
+          ) : (
+            <>
+              <button onClick={handleLike} className={cn("p-1.5 transition-colors", isLiked ? "text-vibe-red" : "text-vibe-text-secondary")}>
+                <Heart className={cn("h-4 w-4", isLiked && "fill-current")} />
+              </button>
+              <button onClick={goToNowPlaying} className="p-1.5 text-vibe-text-muted active:text-white">
+                <ChevronUp className="h-4 w-4" />
+              </button>
+            </>
+          )}
         </div>
 
         {/* Progress bar — below controls on mobile */}
@@ -182,7 +213,7 @@ export function PlayerBar() {
           onClick={goToNowPlaying}
           className={cn(
             "flex items-center gap-3 min-w-0 shrink-0 text-left group/info",
-            currentTrack ? "cursor-pointer" : "cursor-default"
+            currentTrack && !guest ? "cursor-pointer" : "cursor-default"
           )}
         >
           {currentTrack ? (
@@ -204,8 +235,24 @@ export function PlayerBar() {
           )}
         </button>
 
+        {guest && currentTrack && (
+          <span className="shrink-0 rounded-md bg-vibe-onyx-300 px-2.5 py-1 text-[11px] font-medium text-vibe-text-primary">
+            Preview
+          </span>
+        )}
+
         {/* Transport controls */}
         <div className="flex items-center gap-3 shrink-0">
+          {guest && (
+            <button
+              onClick={() => dispatch(toggleShuffle())}
+              aria-label="Shuffle"
+              aria-pressed={isShuffle}
+              className={cn("transition-colors", isShuffle ? "text-vibe-red" : "text-vibe-text-secondary hover:text-white")}
+            >
+              <Shuffle className="h-4 w-4" />
+            </button>
+          )}
           <button onClick={() => dispatch(prevTrack())}
             className="text-vibe-text-secondary hover:text-white transition-colors">
             <SkipBack className="h-5 w-5" />
@@ -223,13 +270,24 @@ export function PlayerBar() {
             className="text-vibe-text-secondary hover:text-white transition-colors">
             <SkipForward className="h-5 w-5" />
           </button>
+          {guest && (
+            <button
+              onClick={() => dispatch(cycleRepeat())}
+              aria-label={`Repeat: ${repeatMode}`}
+              className={cn("transition-colors", repeatMode !== "off" ? "text-vibe-red" : "text-vibe-text-secondary hover:text-white")}
+            >
+              <RepeatIcon className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
-        {/* Like */}
-        <button onClick={handleLike}
-          className={cn("shrink-0 transition-colors", isLiked ? "text-vibe-red" : "text-vibe-text-secondary hover:text-white")}>
-          <Heart className={cn("h-4 w-4", isLiked && "fill-current")} />
-        </button>
+        {/* Like — signed-in only */}
+        {!guest && (
+          <button onClick={handleLike}
+            className={cn("shrink-0 transition-colors", isLiked ? "text-vibe-red" : "text-vibe-text-secondary hover:text-white")}>
+            <Heart className={cn("h-4 w-4", isLiked && "fill-current")} />
+          </button>
+        )}
 
         {/* Progress bar + timestamps — flex-1 */}
         <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -274,11 +332,23 @@ export function PlayerBar() {
           />
         </div>
 
-        {/* Expand */}
-        <button onClick={goToNowPlaying}
-          className="text-vibe-text-muted hover:text-white transition-colors shrink-0">
-          <ChevronUp className="h-4 w-4" />
-        </button>
+        {/* Expand (signed-in) / sign-up prompt (guest) */}
+        {guest ? (
+          <>
+            <div className="mx-1 h-8 w-px shrink-0 bg-vibe-onyx-400" aria-hidden="true" />
+            <p className="hidden max-w-[170px] shrink-0 text-xs leading-snug text-vibe-text-primary lg:block">
+              Sign up for your full listening experience.
+            </p>
+            <Button asChild size="sm" rounded="md" className="h-10 shrink-0 px-4 text-sm font-semibold normal-case tracking-normal">
+              <Link to="/join">Sign up free</Link>
+            </Button>
+          </>
+        ) : (
+          <button onClick={goToNowPlaying}
+            className="text-vibe-text-muted hover:text-white transition-colors shrink-0">
+            <ChevronUp className="h-4 w-4" />
+          </button>
+        )}
       </div>
     </div>
   )

@@ -52,7 +52,10 @@ export function TrackCard({
 
   const [addTrackApi]            = useAddTrackToPlaylistApiMutation()
   const [likeTrack]              = useLikeTrackMutation()
-  const { data: likedTracksRaw } = useGetLikedTracksQuery()
+  const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated)
+  // Signed-out visitors can land here via the public /search and
+  // /collection pages — don't call the authed liked-tracks endpoint for them.
+  const { data: likedTracksRaw } = useGetLikedTracksQuery(undefined, { skip: !isAuthenticated })
 
   // Derive liked state from the server response so it's always accurate
   const likedIds = new Set(
@@ -73,6 +76,11 @@ export function TrackCard({
   }, [menuOpen])
 
   async function handleLike() {
+    if (!isAuthenticated) {
+      toast.info("Sign in to like tracks")
+      navigate("/login")
+      return
+    }
     try {
       await likeTrack(track.id).unwrap()
       toast.success(isLiked ? "Removed from favourites" : "Added to favourites")
@@ -113,7 +121,8 @@ export function TrackCard({
           (action.username || "").trim() ||
           (track.artist || "").trim().toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, "")
         if (slug) {
-          navigate(`/listen/artist/${slug}`)
+          // /listen/* is behind ProtectedRoute — signed-out visitors use the public route.
+          navigate(isAuthenticated ? `/listen/artist/${slug}` : `/artist/${slug}`)
         } else {
           toast.info("Artist profile not available for this track")
         }

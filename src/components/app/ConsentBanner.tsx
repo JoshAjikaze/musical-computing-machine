@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { isAdSenseConfigured, updateAdConsent } from "@/lib/adsense"
 import { getStoredAdConsent } from "@/lib/consent"
 import { cn } from "@/lib/utils"
+import { useGuestDockVisible } from "@/components/app/GuestPlayerDock"
 
 /**
  * Lightweight consent banner for AdSense — not a full CMP/Funding Choices
@@ -23,7 +24,9 @@ export function ConsentBanner() {
   const location = useLocation()
   // /app and /listen always reserve a PlayerBar strip at the bottom (even
   // with nothing playing) — sit above it there instead of covering it.
-  const hasPlayerBar = location.pathname.startsWith("/app") || location.pathname.startsWith("/listen")
+  const guestDockVisible = useGuestDockVisible()
+  const hasPlayerBar =
+    location.pathname.startsWith("/app") || location.pathname.startsWith("/listen") || guestDockVisible
 
   useEffect(() => {
     if (isAdSenseConfigured && !getStoredAdConsent()) setVisible(true)
