@@ -45,7 +45,7 @@ export function AdSlot({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slot])
 
-  if (!isAdSenseConfigured) return null
+  if (isAdSenseConfigured) return null //turn this to true to stop ads for now
 
   return (
     <ins
